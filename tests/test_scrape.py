@@ -90,12 +90,24 @@ class ScrapeTest(unittest.TestCase):
         self.assertEqual(second["count"], 4)
         self.assertTrue(all(a["firstSeen"] == "2020-01-01" for a in second["articles"]))
 
+    def test_full_mode_drops_wrongly_added(self):
+        import os
+        bad = {"id": "20240101-OYTET50001", "url": A + "20240101-OYTET50001/", "title": "別の話題", "date": "2024-01-01"}
+        os.environ["SCRAPE_FULL"] = "1"
+        try:
+            data, stats = self.run_crawl({"articles": [bad]})
+        finally:
+            del os.environ["SCRAPE_FULL"]
+        self.assertNotIn(bad["id"], [a["id"] for a in data["articles"]])
+        self.assertEqual(data["count"], 4)
+
     def test_clean_title(self):
         m = CFG["series_markers"]
         self.assertEqual(scrape.clean_title("がんと希望 : ヨミドクター（読売新聞）", m), "がんと希望")
         self.assertEqual(scrape.clean_title("がんと希望 : Dr.高野の「腫瘍内科医になんでも聞いてみよう」 : 読売新聞", m), "がんと希望")
         self.assertEqual(scrape.clean_title("がんと希望 | ヨミドクター", m), "がんと希望")
         self.assertEqual(scrape.clean_title("腫瘍内科医になんでも聞いてみよう｜がんと希望", m), "がんと希望")
+        self.assertEqual(scrape.clean_title("「がんの不安」…「腫瘍内科医になんでも聞いてみよう」が１冊の本に | ヨミドクター(読売新聞)", m), "「がんの不安」…「腫瘍内科医になんでも聞いてみよう」が１冊の本に")
 
 
 if __name__ == "__main__":

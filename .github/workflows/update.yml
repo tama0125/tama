@@ -46,10 +46,12 @@ jobs:
         env:
           FULL_INPUT: ${{ inputs.full }}
           SCHEDULE: ${{ github.event.schedule }}
+          EVENT: ${{ github.event_name }}
         run: |
           SCRAPE_FULL=0
-          # 手動実行で「総点検」を選んだとき、週1回の総点検、記事がまだ0件のとき (初回) は総点検モード
-          if [ "$FULL_INPUT" = "true" ] || [ "$SCHEDULE" = "43 19 * * 6" ]; then SCRAPE_FULL=1; fi
+          # 手動実行で「総点検」を選んだとき、週1回の総点検、スクリプトを変更したとき (push)、
+          # 記事がまだ0件のとき (初回) は総点検モード
+          if [ "$FULL_INPUT" = "true" ] || [ "$SCHEDULE" = "43 19 * * 6" ] || [ "$EVENT" = "push" ]; then SCRAPE_FULL=1; fi
           if ! python -c "import json,sys; sys.exit(0 if json.load(open('site/data/articles.json'))['count'] else 1)"; then SCRAPE_FULL=1; fi
           export SCRAPE_FULL
           echo "SCRAPE_FULL=$SCRAPE_FULL"
@@ -59,7 +61,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/articles.json
+          git add site/data/articles.json scripts/last_run_report.md
           if git diff --cached --quiet; then
             echo "記事一覧に変更はありません"
           else

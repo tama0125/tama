@@ -1,0 +1,2 @@
+# 連載ではないのに一覧に入ってしまった記事の URL (または記事ID) を1行ずつ書くと、一覧から外します。
+# 例: https://www.yomiuri.co.jp/yomidr/article/20150326-OYTEW54863/

@@ -34,6 +34,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "scripts" / "config.json"
 SEED_PATH = ROOT / "scripts" / "seed_urls.txt"
+EXCLUDE_PATH = ROOT / "scripts" / "exclude_urls.txt"
+REPORT_PATH = ROOT / "scripts" / "last_run_report.md"
 OUT_PATH = ROOT / "site" / "data" / "articles.json"
 
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -206,7 +208,10 @@ def clean_title(t: str, series_markers: list[str]) -> str:
     t = " ".join(html.unescape(t or "").split())
     parts = [x.strip() for x in re.split(r"\s+[|｜:：\-－–—]\s+|[|｜]", t) if x.strip()]
     noise = re.compile(r"ヨミドクター|yomiDr|読売新聞|医療・健康・介護", re.I)
-    keep = [x for x in parts if not noise.search(x) and not any(m in x for m in series_markers)]
+    def only_series(x: str) -> bool:
+        y = re.sub(r"Dr\.?\s*高野の|[「」『』\"\s　]", "", x)
+        return any(y == re.sub(r"[「」『』\s]", "", m) for m in series_markers)
+    keep = [x for x in parts if not noise.search(x) and not only_series(x)]
     return (keep[0] if keep else t).strip(" 　")
 
 
@@ -270,6 +275,11 @@ def extract_article(url: str, p: PageParser, cfg: dict) -> dict:
         or to_date(p.times[0] if p.times else None)
         or to_date(article_id(url).split("-")[0])
     )
+    url_date = to_date(article_id(url).split("-")[0])
+    if date and url_date:
+        gap = (dt.date.fromisoformat(date) - dt.date.fromisoformat(url_date)).days
+        if gap < -1 or gap > 7:  # 更新日時が入っている場合は URL の日付を使う
+            date = url_date
     desc = html.unescape(p.meta.get("og:description") or p.meta.get("description") or ld_article.get("description") or "")
     desc = " ".join(desc.split())
     image = p.meta.get("og:image") or ""
@@ -283,25 +293,37 @@ def extract_article(url: str, p: PageParser, cfg: dict) -> dict:
     }
 
 
-def is_series_article(p: PageParser, cfg: dict) -> bool:
-    """ページが連載の記事かどうか。サイドバーの誤検出を避けるため、
-    タイトル・メタ情報・本文 (<article> 内) だけを見る。"""
+def series_evidence(p: PageParser, cfg: dict) -> list[str]:
+    """ページのどこに連載名・著者名が出てくるかを返す (判定の根拠をレポートに残すため)。"""
     markers = cfg["series_markers"]
     authors = cfg["author_markers"]
-    head = " ".join(
-        [p.title, p.h1]
-        + [p.meta.get(k, "") for k in ("og:title", "description", "og:description", "keywords", "news_keywords", "article:section", "article:tag", "author")]
+    ev = []
+    title = " ".join([p.title, p.h1, p.meta.get("og:title", "")])
+    meta = " ".join(p.meta.get(k, "") for k in ("description", "og:description", "keywords", "news_keywords", "article:section", "article:tag", "author", "cXenseParse:recs:category", "cxenseparse:recs:category"))
+    ld = jsonld_objects(p)
+    ld_core = " ".join(
+        json.dumps({k: d.get(k) for k in ("headline", "keywords", "articleSection", "isPartOf", "author", "about", "genre") if k in d}, ensure_ascii=False)
+        for d in ld
     )
-    for d in jsonld_objects(p):
-        head += " " + json.dumps(d, ensure_ascii=False)
-    if any(m in head for m in markers):
-        return True
+    ld_all = " ".join(json.dumps(d, ensure_ascii=False) for d in ld)
     body = "".join(p.article_text)
-    if any(m in body for m in markers):
+    for name, text in (("title", title), ("meta", meta), ("jsonld", ld_core), ("jsonld_other", ld_all), ("body", body)):
+        if any(m in text for m in markers):
+            ev.append("series@" + name)
+        if any(a in text for a in authors):
+            ev.append("author@" + name)
+    return ev
+
+
+def is_series_article(p: PageParser, cfg: dict, ev: list[str] | None = None) -> bool:
+    """連載の記事かどうか。サイドバーや関連記事欄の誤検出を避けるため、
+    タイトル・メタ情報・JSON-LD の主要項目に連載名か著者名があるか、
+    本文に連載名と著者名の両方があるときだけ連載の記事とみなす。"""
+    ev = series_evidence(p, cfg) if ev is None else ev
+    strong = {"series@title", "series@meta", "series@jsonld", "author@title", "author@meta", "author@jsonld"}
+    if strong & set(ev):
         return True
-    if any(a in head for a in authors) and "腫瘍内科" in (head + body):
-        return True
-    return False
+    return "series@body" in ev and "author@body" in ev
 
 
 # ---------------------------------------------------------------------------
@@ -315,6 +337,19 @@ def load_existing() -> dict:
         except Exception:
             pass
     return {"articles": []}
+
+
+def load_id_list(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    out = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            m = re.search(r"(\d{8}-[A-Za-z0-9]+)", line)
+            if m:
+                out.add(m.group(1))
+    return out
 
 
 def load_seeds() -> list[str]:
@@ -334,7 +369,9 @@ def crawl(cfg: dict, existing: dict, fetcher=fetch, delay: float | None = None, 
     delay = cfg.get("delay_seconds", 1.0) if delay is None else delay
     markers = cfg["series_markers"]
     authors = cfg["author_markers"]
-    stats = {"listing_pages": [], "failed": [], "fetched_articles": 0}
+    stats = {"listing_pages": [], "failed": [], "fetched_articles": 0, "decisions": []}
+    excluded = load_id_list(EXCLUDE_PATH)
+    rejected: set[str] = set()
 
     known = {a["id"]: a for a in existing.get("articles", [])}
     found: dict[str, dict] = {}
@@ -424,10 +461,13 @@ def crawl(cfg: dict, existing: dict, fetcher=fetch, delay: float | None = None, 
                 found[aid] = prev
             continue
         p = parse(body)
-        member = aid in listed_ids or (prev is not None) or is_series_article(p, cfg)
-        if not member:
-            continue
+        ev = series_evidence(p, cfg)
+        member = is_series_article(p, cfg, ev) and aid not in excluded
         info = extract_article(url, p, cfg)
+        stats["decisions"].append({"id": aid, "title": info["title"], "listed": aid in listed_ids, "known": prev is not None, "evidence": ev, "accepted": member})
+        if not member:
+            rejected.add(aid)
+            continue
         if prev:
             info = {**prev, **{k: v for k, v in info.items() if v}}
         found[aid] = info
@@ -438,8 +478,10 @@ def crawl(cfg: dict, existing: dict, fetcher=fetch, delay: float | None = None, 
                 enqueue_article(u)
 
     # 既存の記事で今回たどれなかったものも残す
+    # (連載ではないと判定し直した記事と、除外リストの記事は除く)
     for aid, a in known.items():
-        found.setdefault(aid, a)
+        if aid not in rejected and aid not in excluded:
+            found.setdefault(aid, a)
     return list(found.values()), stats
 
 
@@ -469,6 +511,20 @@ def finalize(articles: list[dict], existing: dict, cfg: dict) -> dict:
     }
 
 
+def write_report(data: dict, added: list[dict], stats: dict) -> None:
+    """判定の根拠を残す。連載に入らない記事が混ざったときの調整に使う。"""
+    L = [f"# 収集レポート ({data['updatedAt']})", "", f"- 合計 {data['count']} 件 / 新規 {len(added)} 件 / 記事ページ取得 {stats['fetched_articles']} 回", ""]
+    L.append("## 連載一覧ページ")
+    L += [f"- {x}" for x in stats["listing_pages"]] or ["- (見つからず)"]
+    for label, ok in (("連載と判定した記事", True), ("連載ではないと判定した記事", False)):
+        rows = [d for d in stats["decisions"] if d["accepted"] == ok]
+        L += ["", f"## {label} ({len(rows)})", "", "| ID | 一覧に掲載 | 根拠 | タイトル |", "|---|---|---|---|"]
+        L += [f"| {d['id']} | {'○' if d['listed'] else ''} | {' '.join(d['evidence'])} | {d['title'][:60]} |" for d in rows]
+    if stats["failed"]:
+        L += ["", f"## 取得失敗 ({len(stats['failed'])})"] + [f"- {x}" for x in stats["failed"][:100]]
+    REPORT_PATH.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     existing = load_existing()
@@ -491,6 +547,7 @@ def main() -> int:
     else:
         print("変更なし")
 
+    write_report(data, added, stats)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
