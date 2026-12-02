@@ -320,7 +320,8 @@ def is_series_article(p: PageParser, cfg: dict, ev: list[str] | None = None) -> 
     タイトル・メタ情報・JSON-LD の主要項目に連載名か著者名があるか、
     本文に連載名と著者名の両方があるときだけ連載の記事とみなす。"""
     ev = series_evidence(p, cfg) if ev is None else ev
-    strong = {"series@title", "series@meta", "series@jsonld", "author@title", "author@meta", "author@jsonld"}
+    # 著者名だけでは判定しない (高野先生の別の連載・寄稿が混ざるため)
+    strong = {"series@title", "series@meta", "series@jsonld"}
     if strong & set(ev):
         return True
     return "series@body" in ev and "author@body" in ev
@@ -472,10 +473,13 @@ def crawl(cfg: dict, existing: dict, fetcher=fetch, delay: float | None = None, 
             info = {**prev, **{k: v for k, v in info.items() if v}}
         found[aid] = info
         log(f"  + {info['date']} {info['title']}")
-        for href, _text in p.links:
-            u = abs_url(final, href)
-            if u and canonical_article(u):
-                enqueue_article(u)
+        # 連載一覧ページから記事を拾えなかったときだけ、記事内のリンクをたどって探す
+        # (一覧ページが使えるときは、関係のない記事を大量に読みに行かないようにする)
+        if not listed_ids:
+            for href, _text in p.links:
+                u = abs_url(final, href)
+                if u and canonical_article(u):
+                    enqueue_article(u)
 
     # 既存の記事で今回たどれなかったものも残す
     # (連載ではないと判定し直した記事と、除外リストの記事は除く)

@@ -4,16 +4,11 @@
   "author_markers": ["高野利実", "高野 利実"],
   "listing_urls": [
     "https://www.yomiuri.co.jp/yomidr/column/takano-toshimi/",
-    "https://www.yomiuri.co.jp/yomidr/column/takano/",
-    "https://www.yomiuri.co.jp/yomidr/columnist/takano-toshimi/",
-    "https://yomidr.yomiuri.co.jp/column/takano-toshimi/",
-    "https://yomidr.yomiuri.co.jp/column/takano/"
+    "https://yomidr.yomiuri.co.jp/column/takano-toshimi/"
   ],
   "discovery_urls": [
     "https://www.yomiuri.co.jp/yomidr/",
-    "https://www.yomiuri.co.jp/yomidr/column/",
-    "https://www.yomiuri.co.jp/yomidr/columnist/",
-    "https://www.yomiuri.co.jp/yomidr/medical-column/"
+    "https://www.yomiuri.co.jp/yomidr/column/"
   ],
   "max_listing_pages": 80,
   "max_article_fetches": 700,

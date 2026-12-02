@@ -64,9 +64,20 @@ class ScrapeTest(unittest.TestCase):
     def test_collects_all_series_articles(self):
         data, stats = self.run_crawl()
         ids = [a["id"] for a in data["articles"]]
-        self.assertEqual(ids, ["20230901-OYTET50010", "20231001-OYTET50011", "20240201-OYTET50002", "20240301-OYTET50003"])
-        self.assertEqual([a["no"] for a in data["articles"]], [1, 2, 3, 4])
+        # 一覧ページが使えるときは一覧の記事だけを読む
+        self.assertEqual(ids, ["20230901-OYTET50010", "20240201-OYTET50002", "20240301-OYTET50003"])
+        self.assertEqual([a["no"] for a in data["articles"]], [1, 2, 3])
         self.assertEqual(len(stats["listing_pages"]), 2)
+
+    def test_follows_links_when_listing_unavailable(self):
+        backup = {k: SITE.pop(k) for k in list(SITE) if "/column/" in k}
+        try:
+            seed = {"articles": [{"id": "20240301-OYTET50003", "url": A + "20240301-OYTET50003/", "title": "", "date": ""}]}
+            data, _ = self.run_crawl(seed)
+        finally:
+            SITE.update(backup)
+        ids = [a["id"] for a in data["articles"]]
+        self.assertEqual(ids, ["20231001-OYTET50011", "20240201-OYTET50002", "20240301-OYTET50003"])
 
     def test_metadata(self):
         data, _ = self.run_crawl()
@@ -87,7 +98,7 @@ class ScrapeTest(unittest.TestCase):
             second, _ = self.run_crawl(old)
         finally:
             SITE["https://www.yomiuri.co.jp/yomidr/column/takano/page/2/"] = SITE_backup
-        self.assertEqual(second["count"], 4)
+        self.assertEqual(second["count"], 3)
         self.assertTrue(all(a["firstSeen"] == "2020-01-01" for a in second["articles"]))
 
     def test_full_mode_drops_wrongly_added(self):
@@ -99,7 +110,7 @@ class ScrapeTest(unittest.TestCase):
         finally:
             del os.environ["SCRAPE_FULL"]
         self.assertNotIn(bad["id"], [a["id"] for a in data["articles"]])
-        self.assertEqual(data["count"], 4)
+        self.assertEqual(data["count"], 3)
 
     def test_clean_title(self):
         m = CFG["series_markers"]
