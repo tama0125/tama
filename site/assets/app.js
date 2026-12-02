@@ -114,7 +114,7 @@
     b.type = "button";
     b.textContent = label;
     b.dataset.tag = tag;
-    b.addEventListener("click", () => { state.tag = state.tag === tag ? "" : tag; state.limit = PAGE; syncChips(); render(); });
+    b.addEventListener("click", () => { state.tag = state.tag === tag ? "" : tag; state.limit = PAGE; syncChips(); render(); showResults(); });
     return b;
   }
   function syncChips() {
@@ -161,7 +161,11 @@
     if (state.q) parts.push(`「${state.q}」`);
     if (state.tag) parts.push(`テーマ：${state.tag}`);
     if (state.year) parts.push(`${state.year}年`);
-    $("#result-line").textContent = all.length ? `${parts.length ? parts.join("・") + " で " : ""}${list.length} 件` : "";
+    const rl = $("#result-line");
+    rl.classList.toggle("is-filtered", parts.length > 0);
+    rl.innerHTML = !all.length ? "" : parts.length
+      ? `<span class="rl-icon" aria-hidden="true">↓</span><span><b>${esc(parts.join("・"))}</b> の記事 <b>${list.length}</b> 件</span><button type="button" class="rl-clear" data-clear>✕ 条件を解除</button>`
+      : `${list.length} 件`;
     document.querySelectorAll(".tabs [role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === state.view)));
   }
 
@@ -276,7 +280,7 @@
     const host = t.closest("[data-id]");
     const id = host?.dataset.id;
     const act = t.dataset.act;
-    if (act === "tag") { state.tag = t.dataset.tag; state.limit = PAGE; syncChips(); render(); window.scrollTo({ top: $(".controls").offsetTop, behavior: "smooth" }); return; }
+    if (act === "tag") { state.tag = t.dataset.tag; state.limit = PAGE; syncChips(); render(); showResults(); return; }
     if (!id) return;
     if (act === "save") { toggleSaved(id); rerenderKeepScroll(); bump(id, "save"); }
     else if (act === "read") { toggleRead(id); rerenderKeepScroll(); bump(id, "done"); }
@@ -438,7 +442,19 @@
     $("#info").showModal();
   }
   function setView(v) {
-    state.view = v; state.limit = PAGE; prefs.view = v; savePrefs(); render();
+    state.view = v; state.limit = PAGE; prefs.view = v; savePrefs(); render(); showResults();
+  }
+
+  // 絞り込みを変えたら、結果の先頭が見える位置までスクロールし、結果を軽く光らせる
+  function showResults() {
+    const rl = $("#result-line");
+    const controlsH = $(".controls").getBoundingClientRect().height;
+    const target = window.scrollY + rl.getBoundingClientRect().top - controlsH - 8;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (Math.abs(target - window.scrollY) > 24) window.scrollTo({ top: Math.max(0, target), behavior: reduce ? "auto" : "smooth" });
+    rl.classList.remove("flash"); void rl.offsetWidth; rl.classList.add("flash");
+    const ul = $("#list");
+    ul.classList.remove("refresh"); void ul.offsetWidth; ul.classList.add("refresh");
   }
 
   // ---------------------------------------------------------------- events
@@ -452,8 +468,14 @@
     if (e.key === "Escape" && document.activeElement === $("#q")) { $("#q").value = ""; state.q = ""; render(); }
   });
   document.querySelectorAll(".tabs [role=tab]").forEach((t) => t.addEventListener("click", () => setView(t.dataset.view)));
-  $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; prefs.sort = state.sort; savePrefs(); render(); });
-  $("#year").addEventListener("change", (e) => { state.year = e.target.value; state.limit = PAGE; render(); });
+  $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; prefs.sort = state.sort; savePrefs(); render(); showResults(); });
+  $("#year").addEventListener("change", (e) => { state.year = e.target.value; state.limit = PAGE; render(); showResults(); });
+  $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(qTimer); state.q = e.target.value; render(); e.target.blur(); showResults(); } });
+  $("#result-line").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-clear]")) return;
+    state.tag = ""; state.year = ""; state.q = ""; $("#q").value = ""; $("#year").value = ""; state.limit = PAGE;
+    syncChips(); render(); showResults();
+  });
   $("#more").addEventListener("click", () => { state.limit += PAGE; render(); });
   $("#list").addEventListener("click", onListClick);
   $("#pick").addEventListener("click", onListClick);
