@@ -1,0 +1,19 @@
+{
+  "name": "高野先生のコラム帳",
+  "short_name": "コラム帳",
+  "description": "Dr.高野の「腫瘍内科医になんでも聞いてみよう」を検索して、あとで読む記事をためておけるページ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f1e8",
+  "theme_color": "#6f9a7b",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}

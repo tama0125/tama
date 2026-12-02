@@ -1,0 +1,21 @@
+{
+  "series_title": "Dr.高野の「腫瘍内科医になんでも聞いてみよう」",
+  "series_markers": ["腫瘍内科医になんでも聞いてみよう", "腫瘍内科医に何でも聞いてみよう"],
+  "author_markers": ["高野利実", "高野 利実"],
+  "listing_urls": [
+    "https://www.yomiuri.co.jp/yomidr/column/takano-toshimi/",
+    "https://www.yomiuri.co.jp/yomidr/column/takano/",
+    "https://www.yomiuri.co.jp/yomidr/columnist/takano-toshimi/",
+    "https://yomidr.yomiuri.co.jp/column/takano-toshimi/",
+    "https://yomidr.yomiuri.co.jp/column/takano/"
+  ],
+  "discovery_urls": [
+    "https://www.yomiuri.co.jp/yomidr/",
+    "https://www.yomiuri.co.jp/yomidr/column/",
+    "https://www.yomiuri.co.jp/yomidr/columnist/",
+    "https://www.yomiuri.co.jp/yomidr/medical-column/"
+  ],
+  "max_listing_pages": 80,
+  "max_article_fetches": 700,
+  "delay_seconds": 1.0
+}
