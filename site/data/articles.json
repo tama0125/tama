@@ -2,8 +2,8 @@
  "series": "Dr.高野の「腫瘍内科医になんでも聞いてみよう」",
  "author": "高野利実",
  "source": "https://www.yomiuri.co.jp/yomidr/",
- "updatedAt": "2026-12-02T13:35+09:00",
- "count": 134,
+ "updatedAt": "2026-12-10T18:32+09:00",
+ "count": 135,
  "articles": [
   {
    "id": "20200630-OYTET50002",
@@ -1828,6 +1828,20 @@
     "薬物療法",
     "心と希望",
     "医師との対話"
+   ]
+  },
+  {
+   "id": "20261208-GYTET00001",
+   "url": "https://www.yomiuri.co.jp/yomidr/article/20261208-GYTET00001/",
+   "title": "がんになっても、子どもを持てますか？",
+   "date": "2026-12-10",
+   "description": "子どもを持つというのは、人生におけるとても大きなイベントです。 若くしてがんを患い、治療を受ける患者さんの中には、「子どもを持つこと」と「治療」との両立に悩む方もいます。 抗がん剤、手術、放射線治療などのがん治療によって、卵巣や精巣な",
+   "image": "https://www.yomiuri.co.jp/yomidr/wp-content/uploads/2026/12/20261208-GYTET00001_eye.jpg?ver=2026",
+   "no": 135,
+   "firstSeen": "2026-12-10",
+   "tags": [
+    "薬物療法",
+    "家族・まわりの人"
    ]
   }
  ]
